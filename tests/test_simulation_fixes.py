@@ -454,3 +454,35 @@ def test_cancelled_or_dc_exams_leave_worklist(client, auth):
     assert dc_row["status"] == "dc"
     blocked = client.post(f"/lab/requests/{lab['id']}/collect", headers=auth["lab"])
     assert blocked.status_code == 400
+
+
+def test_checkin_slip_generate_scan_and_print(client, auth):
+    _patient, _doctor, _registration, encounter = _encounter(client, auth, "签到单")
+    item = client.post(
+        "/lab/items/", json={"code": "CHECKIN", "name": "签到检验", "price": 12},
+        headers=auth["admin"],
+    ).json()
+    client.post(
+        f"/lab/encounters/{encounter['id']}/lab-requests",
+        json={"item_id": item["id"]}, headers=auth["doctor"],
+    )
+    slip = client.post(f"/checkin/encounters/{encounter['id']}/slip", headers=auth["admin"])
+    assert slip.status_code == 200, slip.text
+    data = slip.json()
+    assert data["code"].startswith("CK")
+    assert any(row["department"] == "lab" for row in data["destinations"])
+    first = client.post(
+        "/checkin/scan", json={"code": data["code"], "department": "lab"},
+        headers=auth["lab"],
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["queue_no"]
+    again = client.post(
+        "/checkin/scan", json={"code": data["code"], "department": "lab"},
+        headers=auth["lab"],
+    )
+    assert again.json()["queue_no"] == first.json()["queue_no"]
+    printed = client.get(f"/print/checkin-slip/{encounter['id']}", headers=auth["admin"])
+    assert printed.status_code == 200
+    assert data["code"] in printed.text
+    assert "门诊导诊" in printed.text

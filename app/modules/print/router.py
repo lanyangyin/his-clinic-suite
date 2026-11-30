@@ -25,6 +25,7 @@ from app.modules.print.profile import load as load_print_profile
 from app.modules.pharmacy.models import PharmacyPickupCode
 from app.modules.pharmacy.retail_service import get_retail_sale
 from app.modules.pharmacy.service import build_dispense_slip, get_dispense
+from app.modules.checkin.service import slip_data
 from app.modules.nursing.models import NursingOrder
 from app.modules.charges.service import list_charges
 from app.modules.encounter.models import Prescription
@@ -891,6 +892,58 @@ def print_lab_report(request_id: int, db: Session = Depends(get_db), user=Depend
 <p class="right">报告时间：{request.reported_at.strftime('%Y-%m-%d %H:%M') if request.reported_at else '—'}</p>
 <p class="right">审核时间：{request.reviewed_at.strftime('%Y-%m-%d %H:%M') if request.reviewed_at else '—'}</p>
 <p class="center">本报告仅对送检标本负责，如有疑问请及时联系检验科。</p>
+</body></html>"""
+    return HTMLResponse(
+        _with_reprint_banner(apply_print_profile(html, load_print_profile(db)), print_count)
+    )
+
+
+@router.get("/checkin-slip/{encounter_id}", response_class=HTMLResponse)
+def print_checkin_slip(
+    encounter_id: int, db: Session = Depends(get_db), user=Depends(require_print_access)
+):
+    """门诊导诊/签到单：一张纸带条码，指引患者到各科室报到。"""
+    print_count = _log_print(db, user, "checkin-slip", encounter_id)
+    try:
+        data = slip_data(db, encounter_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    from app.modules.checkin.models import CheckinSlip
+
+    slip = db.query(CheckinSlip).filter(CheckinSlip.encounter_id == encounter_id).first()
+    if slip:
+        slip.print_count = (slip.print_count or 0) + 1
+        db.commit()
+    meta = _clinic_meta()
+    barcode = code128_svg(data["code"], module=2, height=52)
+    rows = "".join(
+        f"<tr><td>{escape(row['label'])}<br><span class='small'>{escape(row['location'])}</span></td>"
+        f"<td>{escape('、'.join(row['items']) or '—')}<br><span class='small'>{escape(row['note'])}</span></td>"
+        f"<td class='center'>{escape(row['queue_no'] or ('已签到' if row['status'] != 'pending' else '待报到'))}</td></tr>"
+        for row in data["destinations"]
+    )
+    html = f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>门诊导诊/签到单</title><style>{RECEIPT_CSS}
+.small {{ color:#555; font-size:10px; }}
+.checkin-table td, .checkin-table th {{ border-bottom:1px solid #ddd; padding:5px 3px; font-size:11px; text-align:left; }}
+.checkin-table {{ width:100%; border-collapse:collapse; }}
+.code {{ text-align:center; margin:6px 0; }}
+</style></head><body>{_reprint_banner(print_count)}
+{_print_button()}
+<h2>{escape(meta['name'])}</h2>
+<p class="center big">门诊导诊 / 签到单</p>
+<div class="divider"></div>
+<p><b>{escape(data['patient_name'])}</b>　{escape(data['patient_no'])}　
+{escape(data['gender'] or '')}　{data['age'] or ''}岁　电话 {escape(data['phone'] or '—')}</p>
+<p>就诊号：{data['encounter_id']}　医生：{escape(data['doctor_name'] or '—')}　诊断：{escape(data['diagnosis'] or '—')}</p>
+<div class="code">{barcode}<br><span class="small">签到码：{escape(data['code'])}（请在报到机或窗口出示）</span></div>
+<div class="divider"></div>
+<table class="checkin-table"><tr><th>地点</th><th>待办项目</th><th>签到 / 排队号</th></tr>
+{rows}</table>
+<div class="divider"></div>
+<p class="small">请先完成缴费，再到上表对应科室报到。到药房、检验、检查、治疗、护士站时出示本单条码；<br>
+超过预约时间请重新报到；本单可补打，请妥善保管。</p>
+<p class="center">打印时间：{datetime.now():%Y-%m-%d %H:%M}</p>
 </body></html>"""
     return HTMLResponse(
         _with_reprint_banner(apply_print_profile(html, load_print_profile(db)), print_count)

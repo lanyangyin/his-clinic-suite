@@ -44,6 +44,7 @@ from app.modules.ca.router import router as ca_router
 from app.modules.portal.router import router as portal_router
 from app.modules.kiosk.router import router as kiosk_router
 from app.modules.print.router import router as print_router
+from app.modules.checkin.router import router as checkin_router
 from app.modules.charges.router import router as charges_router
 from app.modules.treatment.router import router as treatment_router
 from app.modules.appointment.router import router as appointment_router
@@ -235,6 +236,7 @@ app.include_router(ca_router)
 app.include_router(portal_router)
 app.include_router(kiosk_router)
 app.include_router(print_router)
+app.include_router(checkin_router)
 app.include_router(charges_router)
 app.include_router(treatment_router)
 app.include_router(appointment_router)

@@ -909,11 +909,14 @@ class CashierWidget(QWidget):
         pay_btn.clicked.connect(self._pay)
         mixed_btn = QPushButton("混合支付 / 折扣")
         mixed_btn.clicked.connect(self._mixed_pay)
+        checkin_btn = QPushButton("打印导诊/签到单")
+        checkin_btn.clicked.connect(self._print_checkin_slip)
         row.addWidget(QLabel("就诊"))
         row.addWidget(self.c_encounter_id)
         row.addWidget(query_btn)
         row.addWidget(pay_btn)
         row.addWidget(mixed_btn)
+        row.addWidget(checkin_btn)
         self.c_patient_label = QLabel("当前患者：—")
         self.c_patient_label.setStyleSheet("font-weight:bold")
         box_layout.addLayout(row)
@@ -1117,6 +1120,23 @@ class CashierWidget(QWidget):
             f"优惠 {payment.get('discount_amount', 0):.2f}，"
             f"实收自费 {payment['self_pay_amount']:.2f}，渠道 {payment.get('channel')}"
         )
+
+    def _print_checkin_slip(self) -> None:
+        encounter_id = self.c_encounter_id.value()
+        if not encounter_id:
+            self.charge_msg.setText("请先扫码带出就诊")
+            return
+        try:
+            self.api.create_checkin_slip(encounter_id)
+        except ApiError as e:
+            self.charge_msg.setText(f"签到单生成失败（{e.status_code}）：{e.detail}")
+            return
+        open_print_preview(
+            self,
+            f"{self.api.base_url}/print/checkin-slip/{encounter_id}",
+            "门诊导诊/签到单打印预览",
+        )
+        self.charge_msg.setText("签到单已打开打印预览；请交给患者按指引到各科室报到")
 
     def _open_pending_charges(self) -> None:
         try:

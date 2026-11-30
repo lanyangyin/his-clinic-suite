@@ -1359,6 +1359,17 @@ class ApiClient:
     def resolve_prescription_barcode(self, code: str) -> dict:
         return self._request("GET", f"/encounters/by-barcode/{quote(code.strip())}")
 
+    def create_checkin_slip(self, encounter_id: int) -> dict:
+        return self._request("POST", f"/checkin/encounters/{encounter_id}/slip")
+
+    def checkin_by_code(self, code: str) -> dict:
+        return self._request("GET", f"/checkin/slips/{code}")
+
+    def checkin_scan(self, code: str, department: str) -> dict:
+        return self._request(
+            "POST", "/checkin/scan", json={"code": code, "department": department}
+        )
+
     def pending_payment_encounters(self) -> list:
         return self._request("GET", "/payments/pending-encounters", params={"limit": 200})
 
